@@ -1,0 +1,235 @@
+# Name: Chris Morrison
+# Course: CIS 261
+# Lab: Course Project - Final (Integrated: login + payroll)
+
+import re
+
+FILENAME = "employee_data.txt"
+LOGIN_FILE = "user_login.txt"
+
+# ---------------- Login class ----------------
+class Login:
+    def __init__(self, user_id, password, authorization):
+        self.user_id = user_id
+        self.password = password
+        self.authorization = authorization  # "Admin" or "User"
+
+# ---------------- Employee functions (original backbone) ----------------
+def get_dates():
+    from_date = input("Enter start date (mm/dd/yyyy): ").strip()
+    to_date = input("Enter end date (mm/dd/yyyy): ").strip()
+    return from_date, to_date
+
+def get_employee_name():
+    return input("Enter employee name (or 'End' to finish): ").strip().title()
+
+def get_hours_worked():
+    return float(input("Enter total hours worked: "))
+
+def get_hourly_rate():
+    return float(input("Enter hourly rate: "))
+
+def get_tax_rate():
+    return float(input("Enter tax rate (as a percentage): ")) / 100
+
+def calculate_pay(hours, rate, tax_rate):
+    gross_pay = hours * rate 
+    income_tax = gross_pay * tax_rate
+    net_pay = gross_pay - income_tax 
+    return gross_pay, income_tax, net_pay
+
+def write_employee_record(emp):
+    """Append employee data in pipe-delimited format."""
+    with open(FILENAME, "a") as file:
+        record = f"{emp['from_date']}|{emp['to_date']}|{emp['name']}|{emp['hours']}|{emp['rate']}|{emp['tax_rate']}\n"
+        file.write(record)
+
+def read_and_display_records():
+    """Read records from file and display filtered or all data."""
+    totals = {
+        'total_employees': 0,
+        'total_hours': 0,
+        'total_gross': 0,
+        'total_tax': 0,
+        'total_net': 0
+    }
+
+    from_date_filter = input("Enter From Date (mm/dd/yyyy) or 'All': ").strip()
+
+    # Validation for date format if not 'All'
+    if from_date_filter.lower() != "all":
+        while not re.match(r"^(0[1-9]|1[0-2])/([0-2][0-9]|3[01])/([0-9]{4})$", from_date_filter):
+            from_date_filter = input("Invalid date format. Enter From Date (mm/dd/yyyy) or 'All': ").strip()
+
+    print("\n=== Employee Payroll Report ===\n")
+
+    try:
+        with open(FILENAME, "r") as file:
+            for line in file:
+                line = line.strip()
+                if not line:
+                    continue
+                parts = line.split("|")
+                if len(parts) != 6:
+                    continue  # skip malformed lines
+                emp_from, emp_to, name, hours, rate, tax_rate = parts
+                hours = float(hours)
+                rate = float(rate)
+                tax_rate = float(tax_rate)
+
+                if from_date_filter.lower() != "all" and emp_from != from_date_filter:
+                    continue
+
+                gross, tax, net = calculate_pay(hours, rate, tax_rate)
+
+                print(f"From: {emp_from} To: {emp_to}")
+                print(f"Employee Name: {name}")
+                print(f"Hours Worked: {hours}")
+                print(f"Hourly Rate: ${rate:.2f}")
+                print(f"Gross Pay: ${gross:.2f}")
+                print(f"Income Tax Rate: {tax_rate*100:.1f}%")
+                print(f"Income Tax: ${tax:.2f}")
+                print(f"Net Pay: ${net:.2f}\n")
+
+                totals['total_employees'] += 1
+                totals['total_hours'] += hours    
+                totals['total_gross'] += gross
+                totals['total_tax'] += tax
+                totals['total_net'] += net
+    except FileNotFoundError:
+        print("No employee records found.")
+
+    print("=== Totals ===")
+    print(f"Total Employees: {totals['total_employees']}")
+    print(f"Total Hours Worked: {totals['total_hours']}")
+    print(f"Total Gross Pay: ${totals['total_gross']:.2f}")
+    print(f"Total Income Tax: ${totals['total_tax']:.2f}")
+    print(f"Total Net Pay: ${totals['total_net']:.2f}")
+
+# ---------------- User management (Part 1 & Part 2) ----------------
+def load_users():
+    """Open LOGIN_FILE and return list of user IDs (for validation) and Login objects."""
+    user_ids = []
+    users = []
+    try:
+        with open(LOGIN_FILE, "r") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                parts = line.split("|")
+                if len(parts) != 3:
+                    continue
+                uid, pwd, auth = parts
+                user_ids.append(uid)
+                users.append(Login(uid, pwd, auth.title()))
+    except FileNotFoundError:
+        open(LOGIN_FILE, "w").close()
+    return user_ids, users
+
+def add_users():
+    """Allow adding user records until 'End' entered. Validates uniqueness and auth code."""
+    user_ids, _ = load_users()
+    while True:
+        user_id = input("Enter User ID (or 'End' to finish): ").strip()
+        if user_id.lower() == "end":
+            break
+        if user_id in user_ids:
+            print("That User ID already exists. Try again.")
+            continue
+        password = input("Enter Password: ").strip()
+        authorization = input("Enter Authorization (Admin/User): ").strip().title()
+        if authorization not in ("Admin", "User"):
+            print("Invalid authorization. Must be 'Admin' or 'User'.")
+            continue
+        with open(LOGIN_FILE, "a") as f:
+            f.write(f"{user_id}|{password}|{authorization}\n")
+        user_ids.append(user_id)
+        print(f"{user_id} was added.")
+
+def display_all_users():
+    """Open LOGIN_FILE and display user id, password, authorization for all users."""
+    print("\n=== User Accounts ===\n")
+    try:
+        with open(LOGIN_FILE, "r") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                parts = line.split("|")
+                if len(parts) != 3:
+                    continue
+                uid, pwd, auth = parts
+                print(f"User ID: {uid}, Password: {pwd}, Authorization: {auth}")
+    except FileNotFoundError:
+        print("No user records found.")
+
+def login_process():
+    """Login procedure: validate user id exists and password matches. Return Login object."""
+    _, users = load_users()
+    user_id = input("User ID: ").strip()
+    password = input("Password: ").strip()
+
+    # find user
+    for user in users:
+        if user.user_id == user_id:
+            if user.password == password:
+                # create and return Login object (already a Login instance from load_users)
+                return user
+            else:
+                print("Invalid password. Exiting.")
+                exit()
+    print("User ID not found. Exiting.")
+    exit()
+
+# ---------------- Main ----------------
+def main():
+    # Step 1: ensure login file exists and load user ids (Part 1)
+    # Step 2: allow adding users (Part 1 - data entry loop)
+    add_users()
+
+    # Step 3: display users after entry (as required in Part 2)
+    display_all_users()
+
+    # Login and authorization (Part 2)
+    current_user = login_process()
+
+    # Show the logged-in user's credentials as required before displaying data
+    print(f"\nLogged in as: {current_user.user_id}, Password: {current_user.password}, Authorization: {current_user.authorization}\n")
+
+    # Authorization check: Admin can enter & display, User can only display
+    if current_user.authorization == "Admin":
+        # Admin: enter employee records
+        while True:
+            from_date, to_date = get_dates()
+            name = get_employee_name()
+            if name.lower() == "end":
+                break
+            hours = get_hours_worked()
+            rate = get_hourly_rate()
+            tax_rate = get_tax_rate()
+
+            employee = {
+                'from_date': from_date,
+                'to_date': to_date,
+                'name': name,
+                'hours': hours,
+                'rate': rate,
+                'tax_rate': tax_rate
+            }
+            write_employee_record(employee)
+
+        # After data entry, display payroll report
+        read_and_display_records()
+
+    elif current_user.authorization == "User":
+        # User: display only
+        print("User authorization - display only.\n")
+        read_and_display_records()
+
+    else:
+        print("Invalid authorization level. Exiting.")
+        exit()
+
+if __name__ == "__main__":
+    main()
